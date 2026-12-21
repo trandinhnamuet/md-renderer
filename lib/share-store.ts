@@ -7,6 +7,7 @@ import { Redis } from "@upstash/redis";
 // mới. Giá trị mặc định, có thể đổi ở trang quản lý (lưu lại trong store).
 export const DEFAULT_MAX_SHARES = 1000;
 export const MAX_ALLOWED_SHARES = 10000;
+export const MAX_CONTENT_LENGTH = 2_000_000; // ~2MB mỗi file
 
 export type Share = {
   id: string;
@@ -90,6 +91,23 @@ async function saveRedis(share: Share): Promise<void> {
       await r.hdel(META_KEY, ...evicted);
     }
   }
+}
+
+/** Ghi đè nội dung share đã có; giữ nguyên id, createdAt và vị trí trong hàng đợi. */
+async function replaceRedis(
+  id: string,
+  name: string,
+  content: string,
+): Promise<boolean> {
+  const r = redis();
+  const current = await getRedis(id);
+  if (!current) return false;
+  const share: Share = { ...current, name, content };
+  // xx: chỉ ghi nếu key còn tồn tại (tránh "hồi sinh" file vừa bị xoá).
+  const written = await r.set(shareKey(id), share, { xx: true });
+  if (written === null) return false;
+  await r.hset(META_KEY, { [id]: metaOf(share) });
+  return true;
 }
 
 async function getRedis(id: string): Promise<Share | null> {
@@ -198,6 +216,20 @@ async function saveFs(share: Share): Promise<void> {
   });
 }
 
+async function replaceFs(
+  id: string,
+  name: string,
+  content: string,
+): Promise<boolean> {
+  return withLock(async () => {
+    const current = await getFs(id);
+    if (!current) return false;
+    const share: Share = { ...current, name, content };
+    await fs.writeFile(fileFor(id), JSON.stringify(share));
+    return true;
+  });
+}
+
 async function getFs(id: string): Promise<Share | null> {
   try {
     return JSON.parse(await fs.readFile(fileFor(id), "utf8")) as Share;
@@ -259,6 +291,21 @@ export async function saveShare(
   if (useRedis) await saveRedis(share);
   else await saveFs(share);
   return share.id;
+}
+
+/**
+ * Thay nội dung (và tên) của một file đã lưu bằng file mới, giữ nguyên id nên
+ * link chia sẻ không đổi. Trả về false nếu id không tồn tại.
+ */
+export async function replaceShare(
+  id: string,
+  name: string,
+  content: string,
+): Promise<boolean> {
+  if (!isValidId(id)) return false;
+  return useRedis
+    ? replaceRedis(id, name, content)
+    : replaceFs(id, name, content);
 }
 
 /** Đọc nội dung một file đã chia sẻ theo id. */

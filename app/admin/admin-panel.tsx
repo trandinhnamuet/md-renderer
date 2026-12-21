@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type ShareMeta = {
   id: string;
@@ -32,6 +32,8 @@ export default function AdminPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef<ShareMeta | null>(null);
 
   const load = useCallback(async (pw: string) => {
     const res = await fetch("/api/admin/shares", {
@@ -105,6 +107,53 @@ export default function AdminPanel() {
       setNotice(`Đã xoá ${share.name}.`);
     } catch {
       setError("Không xoá được file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Chọn file mới để thay thế file đã lưu (giữ nguyên link).
+  const startReplace = (share: ShareMeta) => {
+    replaceTarget.current = share;
+    fileInputRef.current?.click();
+  };
+
+  const onReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // cho phép chọn lại cùng một file lần sau
+    const target = replaceTarget.current;
+    replaceTarget.current = null;
+    if (!file || !target || !password) return;
+    if (
+      !confirm(
+        `Thay nội dung của "${target.name}" bằng "${file.name}"? Link chia sẻ giữ nguyên, nội dung cũ sẽ bị ghi đè.`,
+      )
+    )
+      return;
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(
+        `/api/admin/shares?id=${encodeURIComponent(target.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-password": password,
+          },
+          body: JSON.stringify({ name: file.name, content: await file.text() }),
+        },
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Không cập nhật được file.");
+      }
+      await load(password);
+      setNotice(`Đã cập nhật ${file.name}. Link /s/${target.id} không đổi.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không cập nhật được file.");
     } finally {
       setBusy(false);
     }
@@ -222,6 +271,14 @@ export default function AdminPanel() {
         </p>
       </form>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".md,.markdown,.txt,text/markdown,text/plain"
+        className="hidden"
+        onChange={onReplaceFile}
+      />
+
       {error && (
         <p className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
           {error}
@@ -280,6 +337,13 @@ export default function AdminPanel() {
                       >
                         Tải
                       </a>
+                      <button
+                        onClick={() => startReplace(s)}
+                        disabled={busy}
+                        className="font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
+                      >
+                        Cập nhật
+                      </button>
                       <button
                         onClick={() => remove(s)}
                         disabled={busy}

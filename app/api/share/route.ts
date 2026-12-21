@@ -1,6 +1,4 @@
-import { saveShare } from "@/lib/share-store";
-
-const MAX_CONTENT = 2_000_000; // ~2MB mỗi file
+import { MAX_CONTENT_LENGTH, saveShare } from "@/lib/share-store";
 
 export async function POST(request: Request) {
   let body: { name?: unknown; content?: unknown };
@@ -14,7 +12,7 @@ export async function POST(request: Request) {
   if (content === null) {
     return Response.json({ error: "Thiếu nội dung" }, { status: 400 });
   }
-  if (content.length > MAX_CONTENT) {
+  if (content.length > MAX_CONTENT_LENGTH) {
     return Response.json({ error: "File quá lớn" }, { status: 413 });
   }
 

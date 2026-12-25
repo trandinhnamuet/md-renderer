@@ -6,6 +6,7 @@ type ShareMeta = {
   id: string;
   name: string;
   createdAt: number;
+  updatedAt: number;
   size: number;
 };
 
@@ -300,10 +301,13 @@ export default function AdminPanel() {
           <table className="w-full table-fixed text-sm">
             <thead className="border-b border-black/10 bg-zinc-50 text-left dark:border-white/10 dark:bg-zinc-900">
               <tr>
-                <th className="w-[40%] px-4 py-3 font-medium">Tên file</th>
-                <th className="w-[22%] px-4 py-3 font-medium">Ngày tạo</th>
-                <th className="w-[12%] px-4 py-3 font-medium">Dung lượng</th>
-                <th className="w-[26%] px-4 py-3 font-medium">Thao tác</th>
+                <th className="w-[28%] px-4 py-3 font-medium">Tên file</th>
+                <th className="w-[17%] px-4 py-3 font-medium">Ngày tạo</th>
+                <th className="w-[17%] px-4 py-3 font-medium">
+                  Ngày cập nhật ↓
+                </th>
+                <th className="w-[11%] px-4 py-3 font-medium">Dung lượng</th>
+                <th className="w-[27%] px-4 py-3 font-medium">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -317,6 +321,9 @@ export default function AdminPanel() {
                   </td>
                   <td className="px-4 py-3 text-zinc-500">
                     {formatDate(s.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 text-zinc-500">
+                    {formatDate(s.updatedAt)}
                   </td>
                   <td className="px-4 py-3 text-zinc-500">
                     {formatSize(s.size)}

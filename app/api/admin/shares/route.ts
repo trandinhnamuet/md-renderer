@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (!isAuthorized(request)) return unauthorized();
   const [shares, limit] = await Promise.all([listShares(), getLimit()]);
   return Response.json({
-    shares: shares.slice().reverse(), // mới nhất lên đầu
+    shares, // đã sắp xếp: cập nhật gần nhất lên đầu
     limit,
     maxAllowed: MAX_ALLOWED_SHARES,
   });

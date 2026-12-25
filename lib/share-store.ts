@@ -14,6 +14,8 @@ export type Share = {
   name: string;
   content: string;
   createdAt: number;
+  // Lần cuối nội dung được thay. Bản ghi cũ có thể chưa có: coi như createdAt.
+  updatedAt?: number;
 };
 
 /** Thông tin hiển thị trong danh sách quản lý (không kèm nội dung). */
@@ -21,6 +23,7 @@ export type ShareMeta = {
   id: string;
   name: string;
   createdAt: number;
+  updatedAt: number;
   size: number; // số byte của nội dung
 };
 
@@ -33,6 +36,7 @@ function metaOf(share: Share): ShareMeta {
     id: share.id,
     name: share.name,
     createdAt: share.createdAt,
+    updatedAt: share.updatedAt ?? share.createdAt,
     size: Buffer.byteLength(share.content, "utf8"),
   };
 }
@@ -102,7 +106,7 @@ async function replaceRedis(
   const r = redis();
   const current = await getRedis(id);
   if (!current) return false;
-  const share: Share = { ...current, name, content };
+  const share: Share = { ...current, name, content, updatedAt: Date.now() };
   // xx: chỉ ghi nếu key còn tồn tại (tránh "hồi sinh" file vừa bị xoá).
   const written = await r.set(shareKey(id), share, { xx: true });
   if (written === null) return false;
@@ -224,7 +228,7 @@ async function replaceFs(
   return withLock(async () => {
     const current = await getFs(id);
     if (!current) return false;
-    const share: Share = { ...current, name, content };
+    const share: Share = { ...current, name, content, updatedAt: Date.now() };
     await fs.writeFile(fileFor(id), JSON.stringify(share));
     return true;
   });
@@ -287,7 +291,14 @@ export async function saveShare(
   name: string,
   content: string,
 ): Promise<string> {
-  const share: Share = { id: newId(), name, content, createdAt: Date.now() };
+  const now = Date.now();
+  const share: Share = {
+    id: newId(),
+    name,
+    content,
+    createdAt: now,
+    updatedAt: now,
+  };
   if (useRedis) await saveRedis(share);
   else await saveFs(share);
   return share.id;
@@ -314,9 +325,12 @@ export async function getShare(id: string): Promise<Share | null> {
   return useRedis ? getRedis(id) : getFs(id);
 }
 
-/** Danh sách file đang lưu, cũ nhất trước. */
+/** Danh sách file đang lưu, cập nhật gần nhất lên đầu. */
 export async function listShares(): Promise<ShareMeta[]> {
-  return useRedis ? listRedis() : listFs();
+  const list = useRedis ? await listRedis() : await listFs();
+  return list
+    .map((m) => ({ ...m, updatedAt: m.updatedAt ?? m.createdAt })) // meta cũ
+    .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt);
 }
 
 /** Xoá một file đang lưu. Trả về true nếu file tồn tại và đã xoá. */
